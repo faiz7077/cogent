@@ -147,6 +147,22 @@ async function runToolCall(toolCall: ToolUseBlock, options: AgentOptions): Promi
 	const tool = getTool(toolCall.name);
 	if (!tool) return { output: `Unknown tool: ${toolCall.name}`, isError: true };
 
+	// Models sometimes call a tool with arguments missing or under a near-miss
+	// name ("path" for "file_path"). Fix the obvious aliases, then reject what is
+	// still missing with a message the model can act on, before the permission
+	// prompt and before the tool crashes with a raw Node error.
+	const input = normalizeToolInput(tool.inputSchema, toolCall.input ?? {});
+	const missing = missingRequired(tool.inputSchema, input);
+	if (missing.length > 0) {
+		return {
+			output:
+				`Invalid call to ${tool.name}: missing required parameter(s) ${missing.join(", ")}. ` +
+				`You sent ${JSON.stringify(toolCall.input ?? {})}. Call ${tool.name} again with every required parameter.`,
+			isError: true,
+		};
+	}
+	toolCall.input = input;
+
 	// Read-only tools observe without changing anything, so they never prompt.
 	if (!tool.readOnly && options.canUseTool) {
 		const decision = await options.canUseTool(toolCall.name, toolCall.input);
@@ -159,6 +175,46 @@ async function runToolCall(toolCall: ToolUseBlock, options: AgentOptions): Promi
 		output: `Tool error: ${err instanceof Error ? err.message : String(err)}`,
 		isError: true,
 	}));
+}
+
+// Near-miss argument names models produce, mapped to the names our tools use.
+const ARG_ALIASES: Record<string, string[]> = {
+	file_path: ["path", "filePath", "file", "filename", "filepath"],
+	command: ["cmd"],
+	pattern: ["query", "regex"],
+};
+
+function requiredKeys(schema: Record<string, unknown>): string[] {
+	return Array.isArray(schema.required) ? (schema.required as string[]) : [];
+}
+
+// An empty string is a real value for most fields (Edit's new_string can be ""
+// to delete text), but never for a path, command or search pattern.
+function isPresent(value: unknown, key?: string): boolean {
+	if (value === undefined || value === null) return false;
+	if (typeof value === "string" && value.trim() === "" && key && key in ARG_ALIASES) return false;
+	return true;
+}
+
+// Copy a required argument from a known alias when the model used the wrong name.
+export function normalizeToolInput(
+	schema: Record<string, unknown>,
+	input: Record<string, unknown>,
+): Record<string, unknown> {
+	const out = { ...input };
+	for (const key of requiredKeys(schema)) {
+		if (isPresent(out[key], key)) continue;
+		const alias = (ARG_ALIASES[key] ?? []).find((a) => isPresent(out[a], key));
+		if (alias) {
+			out[key] = out[alias];
+			delete out[alias];
+		}
+	}
+	return out;
+}
+
+export function missingRequired(schema: Record<string, unknown>, input: Record<string, unknown>): string[] {
+	return requiredKeys(schema).filter((key) => !isPresent(input[key], key));
 }
 
 const API_KEY_ENV: Record<string, string> = {

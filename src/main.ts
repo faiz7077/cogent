@@ -45,13 +45,33 @@ export async function main(argv: string[]): Promise<void> {
 		resumed = found;
 	}
 
-	const providerName =
+	let providerName =
 		args.provider ?? resumed?.provider ?? settings.provider ?? process.env.COGENT_PROVIDER ?? "gemini";
+	// An explicit --provider without --model means "that provider's default
+	// model", not a model remembered from settings for some other provider.
 	const model =
-		args.model ?? resumed?.model ?? settings.model ?? process.env.COGENT_MODEL ?? getDefaultModel(providerName);
+		args.model ??
+		(args.provider
+			? getDefaultModel(args.provider)
+			: (resumed?.model ?? settings.model ?? process.env.COGENT_MODEL ?? getDefaultModel(providerName)));
 
 	if (args.model && !getModelInfo(args.model)) {
 		throw new Error(`Unknown model: ${args.model}  (try --list-models)`);
+	}
+
+	// Provider and model come from separate sources (flags, session, settings,
+	// env), so they can disagree: e.g. COGENT_PROVIDER=anthropic in .env with
+	// "model": "openai/gpt-oss-120b" in settings. A known model belongs to exactly
+	// one provider, so the model decides; an explicit --provider that contradicts
+	// an explicit --model is a user error worth reporting.
+	const modelInfo = getModelInfo(model);
+	if (modelInfo && modelInfo.provider !== providerName) {
+		if (args.provider && args.model) {
+			throw new Error(
+				`Model ${model} belongs to ${modelInfo.provider}, not ${args.provider}. Drop --provider or pick a ${args.provider} model.`,
+			);
+		}
+		providerName = modelInfo.provider;
 	}
 
 	const messages: Message[] = [...(resumed?.messages ?? [])];
