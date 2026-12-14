@@ -16,12 +16,13 @@
 - [Supported models](#supported-models)
 - [Development](#development)
 - [Design notes](#design-notes)
+- [Changelog](CHANGELOG.md) · [Documentation style](docs/STYLE_GUIDE.md)
 
 ## Overview
 
 Most "AI coding" tooling hides the agent behind a wall of SDK abstractions.
 cogent is the opposite: the entire loop is a few hundred lines of readable
-TypeScript, so every moving part of a tool-using agent is visible end to end —
+TypeScript, so every moving part of a tool-using agent is visible end to end:
 how a tool call is parsed out of a token stream, executed, and fed back in; how
 two very different provider APIs are normalized into one message format; how
 streaming is threaded from the network all the way to the terminal.
@@ -43,7 +44,7 @@ It is small enough to read in a sitting and complete enough to use on real work.
   allow-for-this-session answer per tool. `--yolo` skips the prompts.
 - **Provider-agnostic message format.** An internal content-block model
   (text / tool-use / tool-result) is translated per provider, including Groq's
-  habit of emitting tool calls as raw text on some Llama models.
+  habit of emitting tool calls as raw text on some models.
 - **Layered configuration.** Global, project, and environment settings merge in
   a predictable order of precedence.
 - **Three run modes.** A full-screen Ink TUI, a one-shot print mode for pipes and
@@ -83,10 +84,10 @@ It is small enough to read in a sitting and complete enough to use on real work.
 
 Two event streams hold the system together:
 
-- **`StreamEvent`** — what a provider yields: `text_delta`,
+- **`StreamEvent`**: what a provider yields: `text_delta`,
   `tool_use_start` / `tool_use_input_delta` / `tool_use_end`, and `message_end`.
   Each provider's only job is to turn its SDK's chunks into this vocabulary.
-- **`AgentEvent`** — what the loop yields to a UI: `agent_start`, `text_delta`,
+- **`AgentEvent`**: what the loop yields to a UI: `agent_start`, `text_delta`,
   `tool_start` / `tool_end`, `turn_end`, `agent_end`. Print mode and interactive
   mode are just two renderers of the same stream.
 
@@ -127,9 +128,12 @@ Each provider translates this both ways:
   the adapter mints a UUID and emits the start/input/end events itself.
 - **Groq** uses the OpenAI chat shape: tool calls live on the assistant message,
   results return as separate `tool` messages, and arguments stream in as string
-  fragments. Some Llama models serialize tool calls as raw `<function=…>` text,
-  which Groq rejects with a 400 — the adapter catches that, parses the markup out
-  of `failed_generation`, and synthesizes the events.
+  fragments. Some models write a tool call as plain text instead (Llama-style
+  `<function=…>` markup, gpt-oss `to=functions.…` text, or a bare JSON object).
+  Groq rejects that with a 400, so the adapter parses the calls out of
+  `failed_generation`, accepts only known tool names, and synthesizes the events.
+  If nothing can be recovered, it retries once and then reports the error instead
+  of ending the turn silently.
 
 ## Project layout
 
@@ -205,6 +209,10 @@ GEMINI_API_KEY=...         # https://aistudio.google.com/apikey
 GROQ_API_KEY=...           # https://console.groq.com/keys
 ```
 
+cogent loads keys in this order, so it works from any folder: keys already set
+in your shell, then `~/.cogent/.env`, then the `.env` in the cogent folder. To
+use cogent everywhere, put your keys in `~/.cogent/.env`.
+
 Run it straight from source:
 
 ```bash
@@ -234,13 +242,14 @@ Options
   --print, -p         Non-interactive output
   --classic           Plain readline REPL instead of the TUI
   --yolo              Run tools without asking permission
+                      (alias: --dangerously-skip-permissions)
   --context-limit <n> Override the model's context window
   --version, -v
   --help, -h
 ```
 
 ```bash
-cogent --provider groq --model llama-3.3-70b-versatile "refactor src/tools/grep.ts"
+cogent --provider groq --model openai/gpt-oss-120b "refactor src/tools/grep.ts"
 cogent --list-models
 ```
 
@@ -248,15 +257,21 @@ cogent --list-models
 
 Settings merge from three sources, each overriding the previous:
 
-1. Global — `~/.cogent/settings.json`
-2. Project — `.cogent/settings.json`
-3. Environment — `COGENT_PROVIDER`, `COGENT_MODEL`
+1. Global: `~/.cogent/settings.json`
+2. Project: `.cogent/settings.json`
+3. Environment: `COGENT_PROVIDER`, `COGENT_MODEL`
+
+Command-line flags override all three. `--provider` on its own selects that
+provider's default model (`claude-sonnet-5`, `gemini-2.5-flash` or
+`openai/gpt-oss-120b`). If the provider and model come from different sources and
+disagree, the model wins, because each known model belongs to one provider;
+an explicit `--provider` that contradicts an explicit `--model` is an error.
 
 ```jsonc
 // .cogent/settings.json
 {
   "provider": "groq",
-  "model": "llama-3.3-70b-versatile",
+  "model": "openai/gpt-oss-120b",
   "systemPromptExtra": "Prefer functional style. Keep diffs small."
 }
 ```
@@ -286,18 +301,22 @@ a permission prompt.
 
 ## Supported models
 
+This table matches `cogent --list-models` (the list in `src/providers/index.ts`).
+Run that command for the list in your installed version.
+
 | Provider | Model | Context |
 |----------|-------|---------|
-| Anthropic | `claude-sonnet-5` | 1M |
+| Anthropic | `claude-sonnet-5` (default) | 1M |
 | Anthropic | `claude-haiku-4-5` | 200K |
 | Gemini | `gemini-2.5-pro` | 1M |
-| Gemini | `gemini-2.5-flash` | 1M |
+| Gemini | `gemini-2.5-flash` (default) | 1M |
 | Gemini | `gemini-2.0-flash` | 1M |
-| Groq | `llama-3.3-70b-versatile` | 128K |
-| Groq | `llama-3.1-8b-instant` | 128K |
-| Groq | `deepseek-r1-distill-llama-70b` | 128K |
-| Groq | `qwen-qwq-32b` | 128K |
-| Groq | `moonshotai/kimi-k2-instruct` | 131K |
+| Groq | `openai/gpt-oss-120b` (default) | 128K |
+| Groq | `openai/gpt-oss-20b` | 128K |
+| Groq | `qwen/qwen3.8-27b` | 128K |
+| Groq | `qwen/qwen3.6-27b` | 128K |
+| Groq | `groq/compound` | 128K |
+| Groq | `groq/compound-mini` | 128K |
 
 Adding a model is one entry in `src/providers/index.ts`.
 
@@ -308,7 +327,7 @@ npm run dev            # run from source (tsx)
 npm run build          # tsc → dist/
 npm run check          # biome lint + format check
 npm run format         # biome format --write
-npm run test:tools     # tool suite — no API key needed
+npm run test:tools     # tool suite, no API key needed
 npm run test:provider  # provider streaming (needs a key)
 npm run test:agent     # full loop end to end (needs a key)
 ```
