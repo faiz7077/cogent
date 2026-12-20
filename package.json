@@ -15,9 +15,9 @@
 		"lint": "biome lint .",
 		"test": "vitest run",
 		"test:watch": "vitest",
-		"test:provider": "tsx --env-file-if-exists=.env test/provider.test.ts",
-		"test:tools": "tsx --env-file-if-exists=.env test/tools.test.ts",
-		"test:agent": "tsx --env-file-if-exists=.env test/agent.test.ts"
+		"test:provider": "tsx --env-file-if-exists=.env test/live/provider.ts",
+		"test:tools": "vitest run test/tools.test.ts",
+		"test:agent": "tsx --env-file-if-exists=.env test/live/agent.ts"
 	},
 	"dependencies": {
 		"@anthropic-ai/sdk": "^0.111.0",

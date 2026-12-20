@@ -176,7 +176,7 @@ src/
     ├── commands.ts       # slash commands
     └── interactive.ts    # readline REPL
 
-test/                     # provider, tool, and agent-loop suites
+test/                     # offline Vitest suites; live/ holds checks that call real APIs
 ```
 
 ## Tech stack
@@ -327,13 +327,15 @@ npm run dev            # run from source (tsx)
 npm run build          # tsc → dist/
 npm run check          # biome lint + format check
 npm run format         # biome format --write
-npm run test:tools     # tool suite, no API key needed
-npm run test:provider  # provider streaming (needs a key)
-npm run test:agent     # full loop end to end (needs a key)
+npm test               # all offline tests, no API key needed
+npm run test:tools     # tool suite only, no API key needed
+npm run test:provider  # live provider streaming (needs a key)
+npm run test:agent     # live agent loop end to end (needs a key)
 ```
 
-The tool suite runs against a temp directory and needs no network or keys; the
-provider and agent suites exercise the live APIs.
+`npm test` covers the tools, agent loop, context compaction, provider errors and Groq
+tool-call recovery. It uses a scripted model and temp directories, so it needs no network
+or keys. The two live checks in `test/live/` call the real APIs.
 
 ## Design notes
 

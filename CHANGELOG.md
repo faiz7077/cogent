@@ -6,6 +6,8 @@ Sections are dated by commit; the package version is still 0.1.0.
 ## [Unreleased]
 
 ### Fixed
+- `npm test` failed because the test files were standalone scripts with no Vitest suites. They are now offline Vitest
+  tests that need no API key. The live API checks moved to `test/live/` and use the current default models.
 - README: the supported-models table and examples listed Groq Llama models that cogent does not ship. They now
   match `cogent --list-models`, which is the source of truth.
 

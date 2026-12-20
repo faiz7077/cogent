@@ -1,8 +1,7 @@
-// Tool test — run: npm run test:tools (no API keys needed)
-
-import { rmSync } from "node:fs";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { bashTool } from "../src/tools/bash.js";
 import { editTool } from "../src/tools/edit.js";
 import { findTool } from "../src/tools/find.js";
@@ -11,102 +10,103 @@ import { lsTool } from "../src/tools/ls.js";
 import { readTool } from "../src/tools/read.js";
 import { writeTool } from "../src/tools/write.js";
 
-let passed = 0;
-let failed = 0;
+let dir: string;
+let file: string;
 
-function assert(condition: boolean, message: string) {
-	if (condition) {
-		console.log(`  ✓ ${message}`);
-		passed++;
-	} else {
-		console.error(`  ✗ FAILED: ${message}`);
-		failed++;
-	}
-}
+beforeEach(async () => {
+	dir = await mkdtemp(join(tmpdir(), "cogent-test-"));
+	file = join(dir, "test.txt");
+	await writeFile(file, "Hello World\nLine 2\nLine 3\n");
+});
 
-const testDir = join(tmpdir(), "cogent-test");
-const testFile = join(testDir, "test.txt");
+afterEach(() => rm(dir, { recursive: true, force: true }));
 
-// --- Write tool ---
-console.log("\nWrite tool:");
-{
-	const r = await writeTool.execute({ file_path: testFile, content: "Hello World\nLine 2\nLine 3" });
-	assert(!r.isError, "Write succeeds");
-	assert(r.output.includes(testFile), "Output contains file path");
-}
+describe("Write", () => {
+	it("creates a file and its parent directories", async () => {
+		const path = join(dir, "a", "b", "new.txt");
+		const result = await writeTool.execute({ file_path: path, content: "hi" });
+		expect(result).toEqual({ isError: false, output: `File written: ${path}` });
+		expect(await readFile(path, "utf-8")).toBe("hi");
+	});
+});
 
-// --- Read tool ---
-console.log("\nRead tool:");
-{
-	const r = await readTool.execute({ file_path: testFile });
-	assert(!r.isError, "Read succeeds");
-	assert(r.output.includes("Hello World"), "Contains file content");
-	assert(r.output.includes("1\t"), "Has line numbers");
+describe("Read", () => {
+	it("returns the content with line numbers", async () => {
+		const result = await readTool.execute({ file_path: file });
+		expect(result).toEqual({ isError: false, output: "1\tHello World\n2\tLine 2\n3\tLine 3" });
+	});
 
-	const r2 = await readTool.execute({ file_path: testFile, offset: 2, limit: 1 });
-	assert(!r2.isError, "Read with offset succeeds");
-	assert(r2.output.includes("Line 2"), "Offset returns correct line");
-	assert(!r2.output.includes("Line 3"), "Limit cuts off at right line");
+	it("keeps absolute line numbers when given an offset and limit", async () => {
+		const result = await readTool.execute({ file_path: file, offset: 2, limit: 1 });
+		expect(result.output).toBe("2\tLine 2");
+	});
 
-	const rMissing = await readTool.execute({ file_path: "/nonexistent/file.txt" });
-	assert(rMissing.isError, "Read missing file returns error");
-}
+	it("reports a missing file as an error", async () => {
+		const result = await readTool.execute({ file_path: join(dir, "missing.txt") });
+		expect(result.isError).toBe(true);
+		expect(result.output).toContain("File not found");
+	});
+});
 
-// --- Edit tool ---
-console.log("\nEdit tool:");
-{
-	const r = await editTool.execute({ file_path: testFile, old_string: "Hello World", new_string: "Hello Cogent" });
-	assert(!r.isError, "Edit succeeds");
+describe("Edit", () => {
+	it("replaces a unique string", async () => {
+		const result = await editTool.execute({ file_path: file, old_string: "World", new_string: "Cogent" });
+		expect(result.isError).toBe(false);
+		expect(await readFile(file, "utf-8")).toBe("Hello Cogent\nLine 2\nLine 3\n");
+	});
 
-	const verify = await readTool.execute({ file_path: testFile });
-	assert(verify.output.includes("Hello Cogent"), "Edit actually changed the file");
+	it.each([
+		["missing", "DOES NOT EXIST", "not found"],
+		["ambiguous", "Line", "appears 2 times"],
+	])("leaves the file alone when old_string is %s", async (_case, old_string, message) => {
+		const before = await readFile(file, "utf-8");
+		const result = await editTool.execute({ file_path: file, old_string, new_string: "x" });
+		expect(result.isError).toBe(true);
+		expect(result.output).toContain(message);
+		expect(await readFile(file, "utf-8")).toBe(before);
+	});
+});
 
-	const rBad = await editTool.execute({ file_path: testFile, old_string: "DOES NOT EXIST", new_string: "x" });
-	assert(rBad.isError, "Edit with missing old_string returns error");
-}
+describe("Bash", () => {
+	it("returns stdout and stderr", async () => {
+		const result = await bashTool.execute({ command: "echo out; echo err >&2" });
+		expect(result.isError).toBe(false);
+		expect(result.output).toContain("out");
+		expect(result.output).toContain("err");
+	});
 
-// --- Bash tool ---
-console.log("\nBash tool:");
-{
-	const r = await bashTool.execute({ command: "echo hello-from-bash" });
-	assert(!r.isError, "Bash succeeds");
-	assert(r.output.includes("hello-from-bash"), "Bash output is correct");
+	it("reports a non-zero exit code as an error", async () => {
+		const result = await bashTool.execute({ command: "echo broken; exit 3" });
+		expect(result).toEqual({ isError: true, output: "Error: Exit 3:\nbroken\n" });
+	});
 
-	const rErr = await bashTool.execute({ command: "exit 1" });
-	assert(rErr.isError, "Non-zero exit returns error");
-}
+	it("stops a command that runs past its timeout", async () => {
+		const result = await bashTool.execute({ command: "exec sleep 5", timeout_ms: 50 });
+		expect(result.isError).toBe(true);
+		expect(result.output).toContain("timed out after 50ms");
+	});
+});
 
-// --- Grep tool ---
-console.log("\nGrep tool:");
-{
-	const r = await grepTool.execute({ pattern: "Cogent", path: testDir });
-	assert(!r.isError, "Grep succeeds");
-	assert(r.output.includes("Cogent"), "Grep finds the pattern");
+describe("Grep, Find and Ls", () => {
+	it("Grep reports the file and line number of a match", async () => {
+		const result = await grepTool.execute({ pattern: "Line \\d", path: dir });
+		expect(result.output).toBe("test.txt:2: Line 2\ntest.txt:3: Line 3");
+	});
 
-	const rNone = await grepTool.execute({ pattern: "XYZNOTFOUND12345", path: testDir });
-	assert(!rNone.isError, "Grep with no matches doesn't error");
-}
+	it("Grep does not treat zero matches as an error", async () => {
+		const result = await grepTool.execute({ pattern: "NOTHING", path: dir });
+		expect(result).toEqual({ isError: false, output: "No matches found" });
+	});
 
-// --- Find tool ---
-console.log("\nFind tool:");
-{
-	const r = await findTool.execute({ pattern: "*.txt", path: testDir });
-	assert(!r.isError, "Find succeeds");
-	assert(r.output.includes("test.txt"), "Find locates the txt file");
-}
+	it("Find matches by name pattern and skips node_modules", async () => {
+		await writeTool.execute({ file_path: join(dir, "node_modules", "skip.txt"), content: "" });
+		const result = await findTool.execute({ pattern: "*.txt", path: dir });
+		expect(result).toEqual({ isError: false, output: "test.txt" });
+	});
 
-// --- Ls tool ---
-console.log("\nLs tool:");
-{
-	const r = await lsTool.execute({ path: testDir });
-	assert(!r.isError, "Ls succeeds");
-	assert(r.output.includes("test.txt"), "Ls shows the file");
-}
-
-// Cleanup
-rmSync(testDir, { recursive: true, force: true });
-
-// Summary
-console.log(`\n${passed} passed, ${failed} failed`);
-if (failed > 0) process.exit(1);
-else console.log("✓ All tool tests passed!\n");
+	it("Ls lists directories before files", async () => {
+		await writeTool.execute({ file_path: join(dir, "zdir", "x"), content: "" });
+		const result = await lsTool.execute({ path: dir });
+		expect(result.output).toBe(`${dir}:\n[dir]  zdir/\n[file] test.txt (26B)`);
+	});
+});

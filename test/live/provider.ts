@@ -1,6 +1,6 @@
-// Provider test — run: npm run test:provider (needs API keys in .env or env vars)
+// Live provider check against real APIs — run: npm run test:provider (needs API keys in .env or env vars)
 
-import { createProvider } from "../src/providers/index.js";
+import { createProvider, getDefaultModel } from "../../src/providers/index.js";
 
 async function testProvider(providerName: string, model: string, apiKey: string) {
 	console.log(`\nTesting ${providerName} / ${model}...`);
@@ -73,13 +73,13 @@ if (!geminiKey && !groqKey) {
 }
 
 if (geminiKey) {
-	await testProvider("gemini", "gemini-2.5-flash", geminiKey);
-	await testToolCall("gemini", "gemini-2.5-flash", geminiKey);
+	await testProvider("gemini", getDefaultModel("gemini"), geminiKey);
+	await testToolCall("gemini", getDefaultModel("gemini"), geminiKey);
 }
 
 if (groqKey) {
-	await testProvider("groq", "llama-3.3-70b-versatile", groqKey);
-	await testToolCall("groq", "llama-3.3-70b-versatile", groqKey);
+	await testProvider("groq", getDefaultModel("groq"), groqKey);
+	await testToolCall("groq", getDefaultModel("groq"), groqKey);
 }
 
 console.log("\n✓ All provider tests passed!\n");
