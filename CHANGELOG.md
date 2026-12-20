@@ -5,7 +5,14 @@ Sections are dated by commit; the package version is still 0.1.0.
 
 ## [Unreleased]
 
+### Changed
+- Gemini now defaults to `gemini-3.5-flash-lite`, with `gemini-3.8-flash` as the larger option. The 2.0 and 2.5
+  models are removed because Google refuses them for new API keys.
+
 ### Fixed
+- Newer Gemini models failed after the first tool call because cogent dropped the thought signature they require back.
+  It is now kept in the conversation and in saved sessions.
+- Tool results sent to Gemini were labelled with an internal id instead of the tool's name.
 - Edit wrote the wrong text when `new_string` contained `$&`, `$$` or similar, and still reported success. The text is
   now inserted exactly as given.
 - Grep failed with "not a directory" when `path` was a single file.

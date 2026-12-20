@@ -43,6 +43,14 @@ async function run(turns: (StreamEvent[] | Error)[], options: Partial<AgentOptio
 }
 
 describe("runAgent", () => {
+	it("keeps a tool call's thought signature in the history it sends back", async () => {
+		const turn = toolTurn("Ls", { path: dir }).map((e) =>
+			e.type === "tool_use_end" ? { ...e, thought_signature: "sig" } : e,
+		);
+		const { calls } = await run([turn, textTurn("done")]);
+		expect(calls[1]!.messages.at(-2)!.content).toEqual([expect.objectContaining({ thought_signature: "sig" })]);
+	});
+
 	it("runs a tool, feeds the result back, and stops when the model answers", async () => {
 		const file = join(dir, "secret.txt");
 		await writeFile(file, "banana");

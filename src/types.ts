@@ -12,6 +12,8 @@ export interface ToolUseBlock {
 	id: string;
 	name: string;
 	input: Record<string, unknown>;
+	// Opaque token Gemini attaches to a call and requires back in the history.
+	thought_signature?: string;
 }
 
 export interface ToolResultBlock {

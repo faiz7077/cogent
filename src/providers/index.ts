@@ -20,27 +20,21 @@ export const MODELS: ModelInfo[] = [
 		contextWindow: 200_000,
 		maxOutputTokens: 64_000,
 	},
-	// Gemini
+	// Gemini. Google refuses the 2.0 and 2.5 ids for new API keys; its errors name
+	// these two as the replacements.
 	{
-		id: "gemini-2.5-pro",
-		name: "Gemini 2.5 Pro",
+		id: "gemini-3.8-flash",
+		name: "Gemini 3.8 Flash",
 		provider: "gemini",
 		contextWindow: 1_048_576,
 		maxOutputTokens: 65536,
 	},
 	{
-		id: "gemini-2.5-flash",
-		name: "Gemini 2.5 Flash",
+		id: "gemini-3.5-flash-lite",
+		name: "Gemini 3.5 Flash Lite",
 		provider: "gemini",
 		contextWindow: 1_048_576,
 		maxOutputTokens: 65536,
-	},
-	{
-		id: "gemini-2.0-flash",
-		name: "Gemini 2.0 Flash",
-		provider: "gemini",
-		contextWindow: 1_048_576,
-		maxOutputTokens: 8192,
 	},
 	// Groq. The llama-3.x and kimi ids Groq hosted through 2025 have been retired;
 	// these are what /v1/models actually serves.
@@ -89,7 +83,7 @@ export function getProviderModels(providerName: string): ModelInfo[] {
 // fast, widely-available model, not the largest one.
 const DEFAULT_MODELS: Record<string, string> = {
 	anthropic: "claude-sonnet-5",
-	gemini: "gemini-2.5-flash",
+	gemini: "gemini-3.5-flash-lite",
 	groq: "openai/gpt-oss-120b",
 };
 

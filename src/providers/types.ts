@@ -5,7 +5,7 @@ export type StreamEvent =
 	| { type: "text_delta"; delta: string }
 	| { type: "tool_use_start"; id: string; name: string }
 	| { type: "tool_use_input_delta"; id: string; delta: string }
-	| { type: "tool_use_end"; id: string }
+	| { type: "tool_use_end"; id: string; thought_signature?: string }
 	| { type: "message_end"; stop_reason: StopReason; usage: Usage };
 
 // How we describe a tool to the LLM (JSON Schema format)

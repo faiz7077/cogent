@@ -72,7 +72,13 @@ export async function* runAgent(options: AgentOptions): AsyncGenerator<AgentEven
 			if (event.type === "tool_use_end") {
 				const tc = pendingToolCalls[event.id]!;
 				const parsedInput = JSON.parse(tc.inputJson || "{}");
-				assistantBlocks.push({ type: "tool_use", id: event.id, name: tc.name, input: parsedInput });
+				assistantBlocks.push({
+					type: "tool_use",
+					id: event.id,
+					name: tc.name,
+					input: parsedInput,
+					...(event.thought_signature && { thought_signature: event.thought_signature }),
+				});
 			}
 
 			if (event.type === "message_end") {

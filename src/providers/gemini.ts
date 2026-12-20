@@ -14,8 +14,18 @@ import type { CompletionOptions, Provider, StreamEvent } from "./types.js";
 //   { role: "user", content: [tool_result] }              → { role: "user",  parts: [{ functionResponse }] }
 //
 // System messages are dropped here — Gemini takes them in config.systemInstruction.
-// "assistant" maps to Gemini's "model" role; Gemini has no concept of a tool id.
+// "assistant" maps to Gemini's "model" role. Results are matched to calls by tool
+// name, so look the name up from the id we minted.
+//
+// Gemini 3 and later reject a turn whose first function call has no thought
+// signature. Calls made by another provider, or saved before we kept signatures,
+// have none, so they get the placeholder Google documents for that case.
+// https://ai.google.dev/gemini-api/docs/thought-signatures
+const MISSING_SIGNATURE = "skip_thought_signature_validator";
+
 function toGeminiContents(messages: CompletionOptions["messages"]) {
+	const toolNames = new Map<string, string>();
+
 	return messages
 		.filter((m) => m.role !== "system")
 		.map((m) => {
@@ -25,17 +35,24 @@ function toGeminiContents(messages: CompletionOptions["messages"]) {
 				return { role, parts: [{ text: m.content }] };
 			}
 
+			const firstCall = m.content.find((b) => b.type === "tool_use");
+
 			const parts = m.content.map((block: ContentBlock) => {
 				if (block.type === "text") {
 					return { text: block.text };
 				}
 				if (block.type === "tool_use") {
-					return { functionCall: { name: block.name, args: block.input } };
+					toolNames.set(block.id, block.name);
+					const thoughtSignature = block.thought_signature ?? (block === firstCall ? MISSING_SIGNATURE : undefined);
+					return {
+						functionCall: { name: block.name, args: block.input },
+						...(thoughtSignature && { thoughtSignature }),
+					};
 				}
 				if (block.type === "tool_result") {
 					return {
 						functionResponse: {
-							name: block.tool_use_id,
+							name: toolNames.get(block.tool_use_id) ?? block.tool_use_id,
 							response: { output: block.content, is_error: block.is_error ?? false },
 						},
 					};
@@ -108,7 +125,7 @@ export function createGeminiProvider(apiKey: string): Provider {
 							id,
 							delta: JSON.stringify(part.functionCall.args ?? {}),
 						};
-						yield { type: "tool_use_end", id };
+						yield { type: "tool_use_end", id, thought_signature: part.thoughtSignature };
 					}
 				}
 			}

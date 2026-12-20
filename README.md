@@ -262,7 +262,7 @@ Settings merge from three sources, each overriding the previous:
 3. Environment: `COGENT_PROVIDER`, `COGENT_MODEL`
 
 Command-line flags override all three. `--provider` on its own selects that
-provider's default model (`claude-sonnet-5`, `gemini-2.5-flash` or
+provider's default model (`claude-sonnet-5`, `gemini-3.5-flash-lite` or
 `openai/gpt-oss-120b`). If the provider and model come from different sources and
 disagree, the model wins, because each known model belongs to one provider;
 an explicit `--provider` that contradicts an explicit `--model` is an error.
@@ -308,9 +308,8 @@ Run that command for the list in your installed version.
 |----------|-------|---------|
 | Anthropic | `claude-sonnet-5` (default) | 1M |
 | Anthropic | `claude-haiku-4-5` | 200K |
-| Gemini | `gemini-2.5-pro` | 1M |
-| Gemini | `gemini-2.5-flash` (default) | 1M |
-| Gemini | `gemini-2.0-flash` | 1M |
+| Gemini | `gemini-3.8-flash` | 1M |
+| Gemini | `gemini-3.5-flash-lite` (default) | 1M |
 | Groq | `openai/gpt-oss-120b` (default) | 128K |
 | Groq | `openai/gpt-oss-20b` | 128K |
 | Groq | `qwen/qwen3.8-27b` | 128K |
