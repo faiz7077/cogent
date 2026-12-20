@@ -6,6 +6,9 @@ Sections are dated by commit; the package version is still 0.1.0.
 ## [Unreleased]
 
 ### Fixed
+- Edit wrote the wrong text when `new_string` contained `$&`, `$$` or similar, and still reported success. The text is
+  now inserted exactly as given.
+- Grep failed with "not a directory" when `path` was a single file.
 - `npm test` failed because the test files were standalone scripts with no Vitest suites. They are now offline Vitest
   tests that need no API key. The live API checks moved to `test/live/` and use the current default models.
 - README: the supported-models table and examples listed Groq Llama models that cogent does not ship. They now

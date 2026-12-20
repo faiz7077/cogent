@@ -55,6 +55,13 @@ describe("Edit", () => {
 		expect(await readFile(file, "utf-8")).toBe("Hello Cogent\nLine 2\nLine 3\n");
 	});
 
+	it("writes $ sequences in new_string literally", async () => {
+		const new_string = "$& $$ $1 $`";
+		const result = await editTool.execute({ file_path: file, old_string: "World", new_string });
+		expect(result.isError).toBe(false);
+		expect(await readFile(file, "utf-8")).toBe(`Hello ${new_string}\nLine 2\nLine 3\n`);
+	});
+
 	it.each([
 		["missing", "DOES NOT EXIST", "not found"],
 		["ambiguous", "Line", "appears 2 times"],
@@ -91,6 +98,16 @@ describe("Grep, Find and Ls", () => {
 	it("Grep reports the file and line number of a match", async () => {
 		const result = await grepTool.execute({ pattern: "Line \\d", path: dir });
 		expect(result.output).toBe("test.txt:2: Line 2\ntest.txt:3: Line 3");
+	});
+
+	it("Grep searches a single file when given its path", async () => {
+		const result = await grepTool.execute({ pattern: "Line 2", path: file });
+		expect(result).toEqual({ isError: false, output: "test.txt:2: Line 2" });
+	});
+
+	it("Grep reports a missing path as an error", async () => {
+		const result = await grepTool.execute({ pattern: "x", path: join(dir, "missing") });
+		expect(result.isError).toBe(true);
 	});
 
 	it("Grep does not treat zero matches as an error", async () => {

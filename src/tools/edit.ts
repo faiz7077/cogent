@@ -42,7 +42,8 @@ export const editTool: Tool = {
 			const count = content.split(input.old_string as string).length - 1;
 			if (count > 1) return errorResult(`old_string appears ${count} times — must be unique`);
 
-			const newContent = content.replace(input.old_string as string, input.new_string as string);
+			// A replacer function keeps "$&", "$$" and similar in new_string literal.
+			const newContent = content.replace(input.old_string as string, () => input.new_string as string);
 			await writeFile(filePath, newContent, "utf-8");
 
 			return okResult(`Edited ${filePath}`);

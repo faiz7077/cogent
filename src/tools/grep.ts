@@ -1,7 +1,7 @@
 // Grep tool — searches file contents with a regex and reports matching lines.
 
 import { readdir, readFile, stat } from "node:fs/promises";
-import { join, relative, resolve } from "node:path";
+import { basename, join, relative, resolve } from "node:path";
 import type { Tool } from "./types.js";
 import { errorResult, okResult } from "./types.js";
 
@@ -43,7 +43,8 @@ export const grepTool: Tool = {
 			const regex = new RegExp(input.pattern as string, flags);
 			const searchPath = resolve((input.path as string) ?? ".");
 
-			let files = await collectFiles(searchPath);
+			const isDirectory = (await stat(searchPath)).isDirectory();
+			let files = isDirectory ? await collectFiles(searchPath) : [searchPath];
 
 			if (input.glob) {
 				const ext = (input.glob as string).replace(/^\*/, "");
@@ -54,11 +55,12 @@ export const grepTool: Tool = {
 			for (const file of files) {
 				const content = await readFile(file, "utf-8").catch(() => null);
 				if (!content) continue;
+				const name = relative(searchPath, file) || basename(file);
 				const lines = content.split("\n");
 				lines.forEach((line, i) => {
 					if (regex.test(line)) {
 						regex.lastIndex = 0; // reset for the global flag
-						matches.push(`${relative(searchPath, file)}:${i + 1}: ${line.trim()}`);
+						matches.push(`${name}:${i + 1}: ${line.trim()}`);
 					}
 				});
 				if (matches.length >= MAX_RESULTS) break;
